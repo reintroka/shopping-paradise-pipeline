@@ -204,11 +204,15 @@ def create_video_with_retry(image_path: Path, asset_id: str, script: str, voice_
                 print(f"[heygen_gen] {title} 이미지 재업로드 후 재시도")
 
 
-def poll_video(video_id: str, max_tries=90, wait_sec=5) -> str:
+def poll_video(video_id: str, max_tries=180, wait_sec=5) -> str:
     # 2026-09-12: 기존 200초(40*5) 예산으로는 HeyGen이 평소보다 느려질 때 완료 전에
     # 타임아웃되어(RuntimeError) 파이프라인 전체가 크래시하고 영상이 유실됐음. 450초(90*5)로 상향.
     # 2026-11-12: v1 video_status.get은 2026-10-31 종료 예고된 레거시라 v3로 교체.
-    for _ in range(max_tries):
+    # 2026-12-02: 정오 훅(4초짜리)이 HeyGen에서 "99%"로 9분 넘게 멈춰 450초 타임아웃 → 미발행.
+    # 같은 계정의 명리마스터 렌더와 겹치는 시간대라 대기열이 밀린 것으로 추정. 900초(180*5)로 상향하고
+    # 1분마다 상태를 찍어 로그로 진행을 볼 수 있게 함.
+    status = None
+    for i in range(max_tries):
         result = _get_json(f"https://api.heygen.com/v3/videos/{video_id}")
         data = result.get("data") or {}
         status = data.get("status")
@@ -216,8 +220,10 @@ def poll_video(video_id: str, max_tries=90, wait_sec=5) -> str:
             return data["video_url"]
         if status == "failed":
             raise HeyGenVideoFailed(video_id, data.get("failure_code"), data.get("failure_message"))
+        if i and i % 12 == 0:
+            print(f"[heygen_gen] {video_id} 렌더 대기 중 ({i * wait_sec}초, 상태 {status})")
         time.sleep(wait_sec)
-    raise RuntimeError("HeyGen 영상 생성 타임아웃")
+    raise RuntimeError(f"HeyGen 영상 생성 타임아웃 ({max_tries * wait_sec}초, video_id={video_id}, 마지막 상태 {status})")
 
 
 def poll_or_recreate(video_id: str, image_path: Path, asset_id: str, script: str, voice_id: str, title: str) -> str:
