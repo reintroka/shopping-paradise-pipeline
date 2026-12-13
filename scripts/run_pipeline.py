@@ -58,6 +58,10 @@ LINK_PAGE_URL = "https://reintroka.github.io/sidejoblab-links"
 # gen_script.py의 append_disclosure()와 동일한 문구 — 쓰레드 캡션을 재조립할 때
 # (링크를 맨 앞에 두려고) 기존 위치의 고지 문구를 떼어내 다시 맨 앞으로 옮기는 데 쓴다.
 COUPANG_DISCLOSURE = "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
+# 2026-12-13: 같은 구글 계정(reintroka)의 다른 채널들이 12/3 삭제돼 이 채널도 스튜디오 접근·수익
+# 창출이 막힘 — 사용자 지시로 유튜브 업로드·댓글만 끈다(인스타·페이스북·쓰레드·X·틱톡은 그대로).
+# 다시 켜려면 True로 바꾸면 된다.
+YOUTUBE_ENABLED = False
 
 sys.path.insert(0, str(HERE))
 import build_graphics  # noqa: E402
@@ -329,7 +333,7 @@ def main():
         soft_step_results[:] = [r for r in soft_step_results if r[0] != "사용 장면 영상"]
         soft_step_results.append(("사용 장면 영상", False, f"클립 준비됐지만 렌더 실패 — 기존 화면으로 발행: {usage_render_error}"))
 
-    # 7. 유튜브 업로드 (필수)
+    # 7. 유튜브 업로드 (필수 — 단 YOUTUBE_ENABLED=False면 건너뜀)
     video_id_path = work_dir / "video_id.json"
     tags = upload_youtube.build_tags(product)
     upload_cmd = [
@@ -343,12 +347,17 @@ def main():
     ]
     if product_rank is not None:
         upload_cmd += ["--rank", str(product_rank)]
-    run_captured(upload_cmd)
-    video_info = json.loads(video_id_path.read_text(encoding="utf-8"))
-    video_id = video_info["video_id"]
     global uploaded_video_url
-    uploaded_video_url = video_info["url"]
-    upload_youtube.backup_product_image(video_id, product_image_path)
+    if YOUTUBE_ENABLED:
+        run_captured(upload_cmd)
+        video_info = json.loads(video_id_path.read_text(encoding="utf-8"))
+        video_id = video_info["video_id"]
+        uploaded_video_url = video_info["url"]
+        upload_youtube.backup_product_image(video_id, product_image_path)
+    else:
+        print("[run_pipeline] 유튜브 업로드 건너뜀 (YOUTUBE_ENABLED=False)")
+        video_id = None
+        video_info = {"video_id": None, "url": ""}
 
     # 8. X 포스트 (부가) — 2026-08-27: 쿠팡 상품 이미지 첨부 추가
     # 2026-09-10: x_post는 gen_script.py에서 이미 280자 예산에 맞춰 트림된 값이라
@@ -453,10 +462,11 @@ def main():
     comment_text = (
         f"{rank_prefix}영상에서 소개한 {product['productName'][:20]}, 여기서 바로 확인하세요 \U0001F449 {coupang_url}"
     )
-    soft_step("유튜브 댓글", lambda: run_captured([
-        "python3", str(HERE / "post_comment.py"),
-        f"--video-id={video_id}", "--text", comment_text,
-    ]))
+    if YOUTUBE_ENABLED:
+        soft_step("유튜브 댓글", lambda: run_captured([
+            "python3", str(HERE / "post_comment.py"),
+            f"--video-id={video_id}", "--text", comment_text,
+        ]))
 
     # 10. (2026-09-10: 링크 페이지 업데이트는 2.5번으로 옮김 — 화면 번호 배지/릴스 캡션에
     # 순번을 쓰려면 영상 만들기 전에 확정돼 있어야 하기 때문. 아래 11번에서 번호 찾기 쉽게)
@@ -526,16 +536,16 @@ def main():
     run(["git", "-C", str(REPO_ROOT), "add", *trackable])
     run(["git", "-C", str(REPO_ROOT), "-c", "user.email=bot@shopping-paradise.local",
          "-c", "user.name=shopping-paradise-bot", "commit", "-m",
-         f"Mark product {product['productId']} as used, log short {video_id}"])
+         f"Mark product {product['productId']} as used, log short {video_id or 'no-youtube'}"])
     push_with_retry(REPO_ROOT)
 
-    print(f"\n✅ 파이프라인 완료: {video_info['url']}")
+    print(f"\n✅ 파이프라인 완료: {video_info['url'] or '유튜브 미업로드'}")
 
     # 14. 텔레그램 요약 알림 (부가 단계 실패가 있어도 여기 다 담아서 항상 전송)
     lines = [
         f"[쇼핑의천국] {args.character} 발행 완료",
         f"상품: {product['productName'][:20]} ({product['productPrice']:,}원대)",
-        f"영상: {video_info['url']}",
+        f"영상: {video_info['url'] or '유튜브 업로드 꺼짐 — 다른 플랫폼만 발행'}",
     ]
     for name, ok, note in soft_step_results:
         if not ok:
