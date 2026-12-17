@@ -322,11 +322,36 @@ def publish_container_with_retry(
     raise last_exc
 
 
-def create_carousel_item_container(ig_user_id: str, access_token: str, image_url: str) -> str:
-    result = _post(
-        f"{GRAPH_BASE}/{ig_user_id}/media",
-        {"image_url": image_url, "is_carousel_item": "true", "access_token": access_token},
-    )
+def create_carousel_item_container(
+    ig_user_id: str, access_token: str, image_url: str, max_attempts: int = 4, wait_secs: int = 20
+) -> str:
+    # 2026-12-17: male 카드뉴스에서 card1·2는 정상인데 card3만 "Only photo or video can be
+    # accepted as media type"(2207052, is_transient=false)로 실패. Pages 빌드는 28초에
+    # 끝났고 wait_until_reachable도 200을 받았으며 같은 이미지가 페북·X에선 정상 — 즉 Meta
+    # 수집기가 아직 전파 안 된 CDN 지점에서 404 HTML을 받은 일시 문제. 이 단계에서 포기하면
+    # 그날 인스타 카드뉴스가 통째로 빠지므로 2207052만 짧게 기다렸다 재시도한다.
+    last_exc: RuntimeError | None = None
+    for attempt in range(max_attempts):
+        try:
+            result = _post(
+                f"{GRAPH_BASE}/{ig_user_id}/media",
+                {"image_url": image_url, "is_carousel_item": "true", "access_token": access_token},
+            )
+            break
+        except RuntimeError as e:
+            if '"error_subcode":2207052' not in str(e):
+                raise
+            last_exc = e
+            if attempt == max_attempts - 1:
+                raise
+            wait = wait_secs * (attempt + 1)
+            print(
+                f"  [post_instagram] 이미지 가져오기 실패(2207052, CDN 전파 지연 추정), "
+                f"{wait}초 후 아이템 생성 재시도 ({attempt + 1}/{max_attempts}): {image_url}"
+            )
+            time.sleep(wait)
+    else:
+        raise last_exc
     if "id" not in result:
         raise RuntimeError(f"캐러셀 아이템 컨테이너 생성 실패: {result}")
     return result["id"]
