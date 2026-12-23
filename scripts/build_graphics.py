@@ -323,7 +323,7 @@ def build_step_badge(out_dir: Path, n: int, size=176):
 
 
 def _wrap_lines(text, font, draw, max_w):
-    words = text.split(" ")
+    words = text.split()  # 줄바꿈도 공백으로 취급(textlength는 줄바꿈이 있으면 예외)
     lines, cur = [], ""
     for word in words:
         trial = (cur + " " + word).strip()
