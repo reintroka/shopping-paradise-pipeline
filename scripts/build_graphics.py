@@ -340,6 +340,9 @@ def _wrap_lines(text, font, draw, max_w):
 def build_caption(out_dir: Path, name: str, text: str, max_width=920, font_size=38, min_font_size=24, max_lines=2):
     """자막은 최대 2줄까지만 허용 (2026-08-27, 처음엔 항상 1줄로 강제했다가 — 긴 문장에서
     글자가 너무 작아진다는 피드백으로 2줄까지 허용하고, 그래도 안 맞으면 폰트를 줄임)."""
+    # 2026-12-23: Gemini 문장에 줄바꿈이 섞이면 textlength가 "can't measure length of
+    # multiline text"로 죽는다(명리마스터 롱폼 미발행) -> 공백으로 정리.
+    text = " ".join(text.split())
     tmp = Image.new("RGBA", (10, 10))
     d0 = ImageDraw.Draw(tmp)
     inner_w = max_width - 60
