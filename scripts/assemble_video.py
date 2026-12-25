@@ -94,9 +94,10 @@ def _rank_badge_pulse_lines(prev: str, badge_idx: int, out_label: str, anchor: t
     cx, cy = anchor
     angle_rad = f"({RANK_BADGE_ANGLE_DEG}*PI/180)"
     return [
-        f"[{badge_idx}:v]scale=w='iw*(1+0.06*sin(2*3.14159265*t/1.2))':"
-        f"h='ih*(1+0.06*sin(2*3.14159265*t/1.2))':eval=frame,"
-        f"rotate={angle_rad}:c=black@0:ow=rotw({angle_rad}):oh=roth({angle_rad})[badgepulse];\n",
+        f"[{badge_idx}:v]format=rgba,"
+        f"rotate={angle_rad}:c=black@0:ow=rotw({angle_rad}):oh=roth({angle_rad}),"
+        f"scale=w='iw*(1+0.06*sin(2*3.14159265*t/1.2))':"
+        f"h='ih*(1+0.06*sin(2*3.14159265*t/1.2))':eval=frame[badgepulse];\n",
         f"[{prev}][badgepulse]overlay=x='{cx}-w/2':y='{cy}-h/2':eval=frame:shortest=1[{out_label}];\n",
     ]
 
