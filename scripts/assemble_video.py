@@ -90,13 +90,15 @@ def _rank_badge_pulse_lines(prev: str, badge_idx: int, out_label: str, anchor: t
     기울여 스티커처럼 보이게 한다(2026-09-10, 사용자 피드백 "눈에 띄게" + "얼굴부분에서
     강조, 네모를 사선으로"). rotate 필터는 ow/oh를 명시해야 기울어진 모서리가 안 잘리고,
     회전+펄스로 매 프레임 실제 크기가 바뀌므로 x/y는 항상 'anchor가 중심이 되도록' 동적
-    계산한다(고정좌표를 쓰면 커질 때 중심이 밀려 앵커에서 벗어남)."""
+    계산한다(고정좌표를 쓰면 커질 때 중심이 밀려 앵커에서 벗어남).
+    반드시 rotate가 먼저, 맥동 scale이 나중이다(2026-12-26): ffmpeg 보안 패치 이후 rotate는
+    프레임마다 크기가 바뀌는 입력을 거부한다(exit 234). scale/crop/overlay는 허용된다."""
     cx, cy = anchor
     angle_rad = f"({RANK_BADGE_ANGLE_DEG}*PI/180)"
     return [
-        f"[{badge_idx}:v]scale=w='iw*(1+0.06*sin(2*3.14159265*t/1.2))':"
-        f"h='ih*(1+0.06*sin(2*3.14159265*t/1.2))':eval=frame,"
-        f"rotate={angle_rad}:c=black@0:ow=rotw({angle_rad}):oh=roth({angle_rad})[badgepulse];\n",
+        f"[{badge_idx}:v]rotate={angle_rad}:c=black@0:ow=rotw({angle_rad}):oh=roth({angle_rad}),"
+        f"scale=w='iw*(1+0.06*sin(2*3.14159265*t/1.2))':"
+        f"h='ih*(1+0.06*sin(2*3.14159265*t/1.2))':eval=frame[badgepulse];\n",
         f"[{prev}][badgepulse]overlay=x='{cx}-w/2':y='{cy}-h/2':eval=frame:shortest=1[{out_label}];\n",
     ]
 
